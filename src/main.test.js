@@ -476,6 +476,393 @@ describe('main', () => {
     })
   })
 
+  // Flox 1.21.0 is the last release built for Intel macOS, so on that platform
+  // every run must pin a version at or below it. Each test sets the platform
+  // itself and spells out its inputs and expected result.
+  describe('Intel macOS runners', () => {
+    const originalPlatform = process.platform
+    const originalArch = process.arch
+
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', { value: originalPlatform })
+      Object.defineProperty(process, 'arch', { value: originalArch })
+    })
+
+    it('fails when no version is pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        'Intel macOS runner with no version pinned: ' +
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0, ' +
+          'or run the job on an Apple silicon runner such as macos-latest.'
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('fails when no version is pinned even though flox is already installed', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({ nix: '/usr/local/bin/nix', flox: '/usr/local/bin/flox' })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        return ''
+      })
+      mockFloxVersion('1.21.0')
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0'
+        )
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+      expect(core.setOutput).not.toHaveBeenCalledWith(
+        'flox-preinstalled',
+        expect.anything()
+      )
+    })
+
+    it('fails when the pinned version is newer than 1.21.0', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.22.0'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        'Intel macOS runner with version 1.22.0: ' +
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0, ' +
+          'or run the job on an Apple silicon runner such as macos-latest.'
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('fails when the pinned version is a pre-release of a newer version', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.22.0-rc.1'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining('Intel macOS runner with version 1.22.0-rc.1: ')
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('fails when the pinned version is the 1.21.0 pre-release', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.21.0-rc.1'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining('Intel macOS runner with version 1.21.0-rc.1: ')
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('fails when the pinned version has a v prefix', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return 'v1.21.0'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining('Intel macOS runner with version v1.21.0: ')
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('still exports the metrics opt-out when it fails', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'disable-metrics') return 'true'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.exportVariable).toHaveBeenCalledWith(
+        'FLOX_DISABLE_METRICS',
+        'true'
+      )
+      expect(core.setFailed).toHaveBeenCalled()
+      expect(which).not.toHaveBeenCalled()
+    })
+
+    it('tells a user on the qa channel to switch to the stable channel', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'qa'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        'Intel macOS runner with no version pinned: ' +
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0 ' +
+          'and use channel: stable, ' +
+          'or run the job on an Apple silicon runner such as macos-latest.'
+      )
+    })
+
+    it('fails when base-url is set and no version is pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'base-url') return 'https://mirror.example.com'
+        if (name === 'channel') return 'stable'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0'
+        )
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('fails when the channel is a commit hash and no version is pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich()
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'd5a0f7ce7'
+        return ''
+      })
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '1.21.0 is the last Intel macOS release; pin version: 1.21.0 ' +
+            'and use channel: stable'
+        )
+      )
+      expect(which).not.toHaveBeenCalled()
+      expect(exec.exec).not.toHaveBeenCalled()
+    })
+
+    it('installs the pinned 1.21.0 package when no nix is present', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({ floxAfterInstall: '/usr/local/bin/flox' })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.21.0'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      mockFloxVersion('1.21.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(core.exportVariable).toHaveBeenCalledWith(
+        'INPUT_DOWNLOAD_URL',
+        'https://downloads.flox.dev/by-env/stable/osx/flox-1.21.0.x86_64-darwin.pkg'
+      )
+      expect(exec.exec).toHaveBeenCalledWith('bash', [
+        '-c',
+        expect.stringContaining('install-flox.sh')
+      ])
+    })
+
+    it('installs the pinned version through an existing nix', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({
+        nix: '/nix/var/nix/profiles/default/bin/nix',
+        floxAfterInstall: '/usr/local/bin/flox'
+      })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.20.0'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      fs.existsSync.mockReturnValue(true)
+      fs.readFileSync.mockReturnValue('')
+      mockFloxVersion('1.20.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(exec.exec).toHaveBeenCalledWith('nix', [
+        'profile',
+        'install',
+        '--experimental-features',
+        'nix-command flakes',
+        '--extra-substituters',
+        'https://cache.flox.dev',
+        '--extra-trusted-public-keys',
+        'flox-cache-public-1:7F4OyH7ZCnFhcze3fJdfyXYLQw/aV7GEed86nQ7IsOs=',
+        '--accept-flake-config',
+        'github:flox/flox/v1.20.0'
+      ])
+    })
+
+    it('skips installing when the pinned 1.21.0 is already installed', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({ nix: '/usr/local/bin/nix', flox: '/usr/local/bin/flox' })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.21.0'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      mockFloxVersion('1.21.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(core.setOutput).toHaveBeenCalledWith('flox-preinstalled', 'true')
+      expect(exec.exec).not.toHaveBeenCalledWith('bash', [
+        '-c',
+        expect.stringContaining('install-flox.sh')
+      ])
+    })
+
+    it('still refuses to downgrade an installed 1.21.0 to a pinned 1.20.0', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({ nix: '/usr/local/bin/nix', flox: '/usr/local/bin/flox' })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.20.0'
+        return ''
+      })
+      mockFloxVersion('1.21.0')
+
+      await main.run()
+
+      expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'downgrading to 1.20.0 in place is not supported'
+        )
+      )
+    })
+
+    it('installs the arm64 package on Apple silicon with no version pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'arm64' })
+      mockWhich({ floxAfterInstall: '/usr/local/bin/flox' })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      mockFloxVersion('1.22.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(core.exportVariable).toHaveBeenCalledWith(
+        'INPUT_DOWNLOAD_URL',
+        'https://downloads.flox.dev/by-env/stable/osx/flox.aarch64-darwin.pkg'
+      )
+    })
+
+    it('installs the deb on Linux with no version pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'linux' })
+      Object.defineProperty(process, 'arch', { value: 'x64' })
+      mockWhich({
+        dpkg: '/usr/bin/dpkg',
+        floxAfterInstall: '/usr/local/bin/flox'
+      })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      mockFloxVersion('1.22.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(core.exportVariable).toHaveBeenCalledWith(
+        'INPUT_DOWNLOAD_URL',
+        'https://downloads.flox.dev/by-env/stable/deb/flox.x86_64-linux.deb'
+      )
+    })
+
+    it('installs latest through an existing nix on Apple silicon whatever version is pinned', async () => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: 'arm64' })
+      mockWhich({
+        nix: '/nix/var/nix/profiles/default/bin/nix',
+        floxAfterInstall: '/usr/local/bin/flox'
+      })
+      core.getInput.mockImplementation(name => {
+        if (name === 'channel') return 'stable'
+        if (name === 'version') return '1.22.0'
+        if (name === 'disable-upgrade-notifications') return 'true'
+        return ''
+      })
+      fs.existsSync.mockReturnValue(true)
+      fs.readFileSync.mockReturnValue('')
+      mockFloxVersion('1.22.0')
+
+      await main.run()
+
+      expect(core.setFailed).not.toHaveBeenCalled()
+      expect(exec.exec).toHaveBeenCalledWith(
+        'nix',
+        expect.arrayContaining(['github:flox/flox/latest'])
+      )
+    })
+  })
+
   describe('installViaExistingNix', () => {
     it('installs via nix profile with substituter flags', async () => {
       exec.exec.mockResolvedValue(0)

@@ -47683,6 +47683,9 @@ function scriptPath(name) {
 const INSTALL_FLOX_SCRIPT = scriptPath('install-flox.sh')
 const CHANNELS = ['stable', 'qa', 'nightly']
 
+// Flox 1.21.0 is the last release built for Intel macOS (x86_64-darwin).
+const LAST_INTEL_MAC_VERSION = '1.21.0'
+
 const FLOX_SUBSTITUTER = 'https://cache.flox.dev'
 const FLOX_PUBLIC_KEY =
   'flox-cache-public-1:7F4OyH7ZCnFhcze3fJdfyXYLQw/aV7GEed86nQ7IsOs='
@@ -47758,7 +47761,7 @@ async function getDownloadUrl() {
   return downloadUrl
 }
 
-async function installViaExistingNix() {
+async function installViaExistingNix(ref = 'latest') {
   core.info('Nix detected - installing Flox via nix profile install')
 
   // Install Flox using nix profile with substituter flags
@@ -47772,7 +47775,7 @@ async function installViaExistingNix() {
     '--extra-trusted-public-keys',
     FLOX_PUBLIC_KEY,
     '--accept-flake-config',
-    'github:flox/flox/latest'
+    `github:flox/flox/${ref}`
   ])
 
   // Verify installation
@@ -48070,6 +48073,29 @@ async function run() {
       core.exportVariable('FLOX_DISABLE_METRICS', disable_metrics)
     }
 
+    // Checked before any `which` lookup or install decision, so a runner that
+    // already has flox fails the same way as one that needs it installed.
+    const requestedVersion = core.getInput('version')
+    const intelMac = process.platform === 'darwin' && process.arch === 'x64'
+    const pinnedToIntelRelease =
+      isOrderable(requestedVersion, LAST_INTEL_MAC_VERSION) &&
+      !isDowngrade(LAST_INTEL_MAC_VERSION, requestedVersion)
+    if (intelMac && !pinnedToIntelRelease) {
+      const pin =
+        requestedVersion === ''
+          ? 'no version pinned'
+          : `version ${requestedVersion}`
+      // qa and nightly carry no 1.21.0 Intel package, only stable does.
+      const channelAdvice =
+        core.getInput('channel') === 'stable' ? '' : ' and use channel: stable'
+      throw new Error(
+        `Intel macOS runner with ${pin}: ` +
+          `${LAST_INTEL_MAC_VERSION} is the last Intel macOS release; ` +
+          `pin version: ${LAST_INTEL_MAC_VERSION}${channelAdvice}, ` +
+          'or run the job on an Apple silicon runner such as macos-latest.'
+      )
+    }
+
     core.startGroup('Download & Install flox')
 
     // Installing flox also installs Nix, symlinked into /usr/bin, so on a
@@ -48079,8 +48105,6 @@ async function run() {
     const floxPath = await which('flox', { nothrow: true })
     const nix = await which('nix', { nothrow: true })
     const nixDetected = nix !== null
-
-    const requestedVersion = core.getInput('version')
 
     let floxPreinstalled = false
     let installedVersion = ''
@@ -48141,7 +48165,7 @@ async function run() {
       core.info(`Flox already installed at ${floxPath}; skipping installation`)
     } else if (usesExistingNix) {
       core.info(`Nix found at ${nix}`)
-      await installViaExistingNix()
+      await installViaExistingNix(intelMac ? `v${requestedVersion}` : 'latest')
     } else {
       await installViaPackage()
     }
