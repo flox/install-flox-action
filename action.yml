@@ -13,7 +13,9 @@ inputs:
       Select a specific version from a channel. Installing a
       version older than the one already on the runner fails:
       flox ships with Nix, which cannot read a store written
-      by a newer one.
+      by a newer one. Required on Intel macOS runners, where it must
+      be a plain X.Y.Z of 1.21.0 or older: 1.21.0 is the last Intel
+      macOS release.
     default: ""
 
   channel:
