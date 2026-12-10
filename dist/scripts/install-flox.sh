@@ -34,6 +34,7 @@ else
   fi
 
   curl --user-agent "install-flox-action" \
+      --fail \
       $PROXY_ARGS \
       --retry "$RETRIES" \
       --retry-delay 5 \
