@@ -54,6 +54,9 @@ fi
 INSTALL_RETRIES="$RETRIES"
 RETRY_DELAY=5
 
+# shellcheck source=scripts/caller-hint.sh
+source "$(dirname "${BASH_SOURCE[0]}")/caller-hint.sh"
+
 install_package() {
   case $DOWNLOADED_FILE in
     *.rpm)
@@ -77,8 +80,16 @@ install_package() {
   esac
 }
 
+# The hint must not outlive the install, success or failure: a later direct
+# package install on this machine would otherwise be reported as CI. The trap
+# covers every exit, including the abort on an unknown package type.
+trap remove_caller_hint EXIT
+
 for attempt in $(seq 1 "$INSTALL_RETRIES"); do
   echo "Installation attempt $attempt of $INSTALL_RETRIES..."
+  # The package hook deletes the hint when it reads it, so each attempt
+  # needs its own.
+  write_caller_hint
   if install_package; then
     echo "Installation succeeded on attempt $attempt"
     break
@@ -91,6 +102,9 @@ for attempt in $(seq 1 "$INSTALL_RETRIES"); do
     sleep "$RETRY_DELAY"
   fi
 done
+
+remove_caller_hint
+trap - EXIT
 
 # Remove downloaded file unless preserving for cache
 if [[ -z "${PRESERVE_DOWNLOAD:-}" ]]; then

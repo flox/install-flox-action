@@ -87,6 +87,17 @@ jobs:
           disable-metrics: true
           floxhub-token: "${{ secrets.MANAGED_INSTALL_FLOX_ACTION_FLOXHUB_TOKEN }}"
 
+      # The hint is only for the package hooks to consume during install. A
+      # copy left behind would make a later direct package install on this
+      # machine report a CI source.
+      - name: "Test: no caller hint left behind"
+        run: |
+          if sudo test -e /var/tmp/flox-installer-metrics/caller.hint; then
+            echo "caller.hint was left behind"
+            sudo ls -l /var/tmp/flox-installer-metrics
+            exit 1
+          fi
+
       - name: "Test: flox"
         run: |
           flox --version
