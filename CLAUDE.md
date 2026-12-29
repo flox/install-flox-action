@@ -42,6 +42,7 @@ The action is a JavaScript GitHub Action (node24 runtime) that:
 - Installation is chosen by looking for `flox` first, then `nix`. Already present means skip, unless `force-reinstall` or a mismatched `version` pin says otherwise; a foreign Nix with no flox means `nix profile install`; neither means the platform package
 - Nix settings go in a per-job file under `/etc/nix/`, named for the run and pulled in by a matching `!include` line, so repeated runs on one machine stay correct and concurrent jobs do not delete each other's tokens
 - Config file writes go over stdin, never in a command line: `@actions/exec` echoes commands into the job log, and `nix.conf` may hold a token the action did not write and cannot mask
+- The package is checked against the release's `flox-<version>.SHA256SUMS` before it is installed (`scripts/verify-package.sh`), cached copies included. A mismatch or an unreachable checksum file fails the job; only a checksum file that was never published warns
 - Supports channels: `stable`, `qa`, `nightly`, or commit hash
 - Download and installation retries are configurable via `retries` input
 - Sets `FLOX_DISABLE_METRICS` env var and configures flox accordingly

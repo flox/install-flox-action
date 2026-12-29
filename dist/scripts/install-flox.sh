@@ -22,10 +22,13 @@ if [ -n "${PROXY:-}" ]; then
   echo "Using proxy: $PROXY"
 fi
 
-if [[ -n "${SKIP_DOWNLOAD:-}" ]] && [[ -f "${DOWNLOADED_FILE:-}" ]]; then
-  echo "Using cached package: $DOWNLOADED_FILE"
-else
-  echo "Downloading flox..."
+# shellcheck source=scripts/verify-package.sh
+source "$(dirname "${BASH_SOURCE[0]}")/verify-package.sh"
+
+resolve_package_version
+
+download_package() {
+  echo "Downloading flox${PACKAGE_VERSION:+ $PACKAGE_VERSION}..."
 
   if [[ -z "${DOWNLOADED_FILE:-}" ]]; then
     DOWNLOADED_FILE=$(mktemp -d -t "tmp.install-flox-action-XXXXXXXX")/$(basename "$INPUT_DOWNLOAD_URL")
@@ -41,6 +44,28 @@ else
       --retry-all-errors \
       "$INPUT_DOWNLOAD_URL" \
       --output "$DOWNLOADED_FILE";
+}
+
+NEEDS_DOWNLOAD=1
+if [[ -n "${SKIP_DOWNLOAD:-}" ]] && [[ -f "${DOWNLOADED_FILE:-}" ]]; then
+  echo "Using cached package: $DOWNLOADED_FILE"
+  verify_status=0
+  verify_package "$DOWNLOADED_FILE" || verify_status=$?
+  case $verify_status in
+    0) NEEDS_DOWNLOAD="" ;;
+    # An unpinned cache entry lasts a day, so it can hold the previous release.
+    1) echo "The cached package is not flox ${PACKAGE_VERSION}; downloading it again." ;;
+    *) exit 1 ;;
+  esac
+fi
+
+if [[ -n "$NEEDS_DOWNLOAD" ]]; then
+  download_package
+  if ! verify_package "$DOWNLOADED_FILE"; then
+    rm -f "$DOWNLOADED_FILE"
+    echo >&2 "Aborting: the downloaded flox package could not be verified."
+    exit 1
+  fi
 fi
 
 

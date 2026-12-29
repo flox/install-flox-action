@@ -146,6 +146,14 @@ When Nix is already present on the runner (e.g. from [cachix/install-nix-action]
 
 > **Note:** The `use-cache` input has no effect in this path — there is no installer package to cache when installing via an existing Nix.
 
+## 🔒 Package verification
+
+Before installing Flox, the action compares the downloaded `deb`, `rpm` or `pkg` with the SHA-256 published for that release, for example [`flox-1.21.1.SHA256SUMS`](https://downloads.flox.dev/by-env/stable/flox-1.21.1.SHA256SUMS). A package restored from the cache is checked too. If the checksum does not match, or cannot be downloaded, the job fails and nothing is installed.
+
+The action warns and continues in two cases: a pinned version that was released without checksums (1.11.3, and everything before 1.11.2), and a `base-url` mirror that does not carry them.
+
+This catches corrupted or altered downloads. The checksums are not signed and come from the same server as the package, so they do not protect against a compromise of that server.
+
 ## 🖥️ Self-hosted and other persistent runners
 
 GitHub-hosted runners start every job on a fresh machine. Self-hosted runners, and larger runners with a persistent disk, do not: whatever the previous job installed is still there when the next one starts. This action accounts for that in two ways.
