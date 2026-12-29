@@ -66,7 +66,16 @@ else [ -z "$write" ] || printf 404; fi`
   tool('sleep', ':')
 
   const clean = { ...process.env }
-  for (const key of ['CI', 'FLOX_INVOCATION_SOURCE', 'PROXY']) delete clean[key]
+  for (const key of [
+    'CI',
+    'FLOX_INVOCATION_SOURCE',
+    'PROXY',
+    'DOWNLOADED_FILE',
+    'SKIP_DOWNLOAD',
+    'PRESERVE_DOWNLOAD'
+  ]) {
+    delete clean[key]
+  }
   const result = spawnSync('bash', [SCRIPT], {
     encoding: 'utf8',
     env: {
