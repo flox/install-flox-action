@@ -1074,8 +1074,9 @@ describe('main', () => {
 
       const written = actionConfWrite()
       expect(written).toContain(
-        'extra-trusted-substituters = https://cache.example.com'
+        'extra-substituters = https://cache.example.com'
       )
+      expect(written).not.toContain('extra-trusted-substituters')
       expect(written).toContain('extra-trusted-public-keys = example-1:AAAA=')
     })
 

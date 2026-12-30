@@ -72,7 +72,7 @@ inputs:
   extra-substituters:
     description: >-
       Space-separated Nix binary cache URLs to add as
-      trusted substituters.
+      extra substituters.
     default: ""
 
   extra-substituter-keys:
