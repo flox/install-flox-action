@@ -47812,7 +47812,7 @@ async function configureNixExtra() {
     settings.push(extraNixConfig)
   }
   if (extraSubstituters !== '') {
-    settings.push(`extra-trusted-substituters = ${extraSubstituters}`)
+    settings.push(`extra-substituters = ${extraSubstituters}`)
     if (extraKeys !== '') {
       settings.push(`extra-trusted-public-keys = ${extraKeys}`)
     }
